@@ -1,4 +1,4 @@
-import type { Embedder } from "../memory/types.js";
+import type { Embedder } from "./types.js";
 
 const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 
@@ -8,10 +8,6 @@ export interface EmbedderOptions {
   dimensions?: number;
 }
 
-/**
- * OpenAI embeddings client (text-embedding-3-small, 1536 dims by default).
- * A single POST endpoint, called via fetch — no SDK dependency needed.
- */
 export function createOpenAIEmbedder(options: EmbedderOptions): Embedder {
   const model = options.model ?? "text-embedding-3-small";
   const dimensions = options.dimensions ?? 1536;

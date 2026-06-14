@@ -1,3 +1,6 @@
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import type {
   ConflictResolution,
@@ -5,9 +8,53 @@ import type {
   MemorySource,
   MemoryType,
   NewMemoryInput,
-} from "../memory/types.js";
+} from "./types.js";
 
-/** pgvector accepts vectors as '[x,y,z]' literals. */
+const MIGRATIONS_DIR = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "migrations",
+);
+
+export async function runMigrations(pool: pg.Pool): Promise<string[]> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const files = (await readdir(MIGRATIONS_DIR))
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+
+  const { rows } = await pool.query<{ name: string }>(
+    "SELECT name FROM schema_migrations",
+  );
+  const applied = new Set(rows.map((r) => r.name));
+
+  const newlyApplied: string[] = [];
+  for (const file of files) {
+    if (applied.has(file)) continue;
+    const sql = await readFile(join(MIGRATIONS_DIR, file), "utf8");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(sql);
+      await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [
+        file,
+      ]);
+      await client.query("COMMIT");
+      newlyApplied.push(file);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw new Error(`Migration ${file} failed: ${(err as Error).message}`);
+    } finally {
+      client.release();
+    }
+  }
+  return newlyApplied;
+}
+
 export function toVectorLiteral(embedding: number[]): string {
   return `[${embedding.join(",")}]`;
 }
@@ -64,7 +111,6 @@ export class MemoryStore {
     return rowToMemory(rows[0]);
   }
 
-  /** Currently active memories: valid_to IS NULL. */
   async getActiveMemories(projectId: string): Promise<Memory[]> {
     const { rows } = await this.pool.query(
       `SELECT * FROM memories
@@ -83,10 +129,6 @@ export class MemoryStore {
     return rows.length > 0 ? rowToMemory(rows[0]) : null;
   }
 
-  /**
-   * Bi-temporal invalidation: never delete — close the validity interval and
-   * record what superseded it and why. Only active memories can be invalidated.
-   */
   async invalidateMemory(
     id: string,
     opts: { validTo?: Date; supersededBy?: string; reason?: string },
@@ -103,11 +145,6 @@ export class MemoryStore {
     return rows.length > 0 ? rowToMemory(rows[0]) : null;
   }
 
-  /**
-   * Point-in-time query: what was valid at `at`?
-   * A memory is valid at t when valid_from <= t < valid_to (NULL = open-ended).
-   * Optional `query` filters by topic via full-text search.
-   */
   async pointInTime(
     projectId: string,
     at: Date,
@@ -140,10 +177,6 @@ export class MemoryStore {
     );
   }
 
-  /**
-   * Trace a fact's history: starting from `memoryId`, follow 'supersedes'
-   * edges backwards through the relationships table (newest first).
-   */
   async getSupersessionChain(memoryId: string): Promise<Memory[]> {
     const { rows } = await this.pool.query(
       `WITH RECURSIVE chain AS (
@@ -163,7 +196,6 @@ export class MemoryStore {
     return rows.map(rowToMemory);
   }
 
-  /** All conflict resolutions for a project, newest first. */
   async listConflictsResolved(
     projectId: string,
     since?: Date,
@@ -190,5 +222,21 @@ export class MemoryStore {
       invalidatedAt: new Date(r.invalidated_at),
       reason: r.reason,
     }));
+  }
+}
+
+if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+  const { loadConfig } = await import("./config.js");
+  const config = loadConfig();
+  const pool = new pg.Pool({ connectionString: config.databaseUrl });
+  try {
+    const applied = await runMigrations(pool);
+    console.log(
+      applied.length > 0
+        ? `Applied: ${applied.join(", ")}`
+        : "Already up to date.",
+    );
+  } finally {
+    await pool.end();
   }
 }

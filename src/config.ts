@@ -23,9 +23,6 @@ export function loadConfig(): Config {
       "postgresql://memory:memory@localhost:5433/memory_mcp",
     openaiApiKey: process.env.OPENAI_API_KEY,
     anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-    // Measured on text-embedding-3-small: true contradiction pairs score
-    // 0.50-0.82 cosine similarity (median 0.70), so 0.75 misses most of them.
-    // 0.45 catches all measured conflicts; maxCandidates bounds LLM cost.
     conflictSimilarityThreshold: num(
       process.env.CONFLICT_SIMILARITY_THRESHOLD,
       0.45,

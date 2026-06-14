@@ -1,9 +1,8 @@
--- Relationships between memories (supersession chains, related facts)
 CREATE TABLE memory_relationships (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     from_memory_id UUID REFERENCES memories(id),
     to_memory_id UUID REFERENCES memories(id),
-    relationship_type VARCHAR(50),     -- 'supersedes', 'related_to', 'caused_by'
+    relationship_type VARCHAR(50),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
