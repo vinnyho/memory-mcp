@@ -1,0 +1,37 @@
+{
+  "name": "my-memory-mcp",
+  "version": "0.1.0",
+  "description": "Persistent, conflict-aware memory MCP server for AI coding assistants",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "migrate": "tsx src/storage/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "eval:conflict": "tsx eval/conflict-eval.ts",
+    "eval:retrieval": "tsx eval/retrieval-eval.ts",
+    "eval:temporal": "tsx eval/temporal-eval.ts",
+    "eval:latency": "tsx eval/latency-bench.ts"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.65.0",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
