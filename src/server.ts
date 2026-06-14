@@ -1,8 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import pg from "pg";
-import { vectorSearch, MemoryStore } from "./db.js";
+import { MemoryStore } from "./db.js";
 import { storeMemory } from "./memory.js";
+import { retrieveContext } from "./retrieval.js";
 import type { ConflictChecker, Embedder } from "./types.js";
 import { MEMORY_TYPES, type MemoryType } from "./types.js";
 
@@ -100,7 +101,7 @@ export function createServer(deps: ServerDeps): McpServer {
       title: "Retrieve context",
       description:
         "Get the memories most relevant to what you're working on right now. " +
-        "Vector search over currently-true memories only. " +
+        "Hybrid vector + keyword search over currently-true memories only. " +
         "Call this at the start of a coding session or when you need prior " +
         "decisions, stack choices, or past bug fixes for this project.",
       inputSchema: {
@@ -117,12 +118,12 @@ export function createServer(deps: ServerDeps): McpServer {
     },
     async (args) => {
       try {
-        const embedding = await deps.embed(args.query);
-        const memories = await vectorSearch(deps.pool, embedding, {
-          projectId: args.projectId,
-          limit: args.limit,
-          activeOnly: true,
-        });
+        const memories = await retrieveContext(
+          { pool: deps.pool, embed: deps.embed },
+          args.query,
+          args.projectId,
+          args.limit,
+        );
         return asToolResult({
           count: memories.length,
           memories: memories.map((m) => ({

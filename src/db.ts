@@ -225,6 +225,33 @@ export class MemoryStore {
   }
 }
 
+export interface KeywordSearchOptions {
+  projectId?: string;
+  limit: number;
+  activeOnly?: boolean;
+}
+
+export async function keywordSearch(
+  pool: pg.Pool,
+  query: string,
+  options: KeywordSearchOptions,
+): Promise<import("./types.js").ScoredMemory[]> {
+  const { rows } = await pool.query(
+    `SELECT *, ts_rank(content_tsv, websearch_to_tsquery('english', $1)) AS rank
+     FROM memories
+     WHERE content_tsv @@ websearch_to_tsquery('english', $1)
+       AND ($2::text IS NULL OR project_id = $2)
+       AND (NOT $3::boolean OR valid_to IS NULL)
+     ORDER BY rank DESC
+     LIMIT $4`,
+    [query, options.projectId ?? null, options.activeOnly ?? true, options.limit],
+  );
+  return rows.map((row) => ({
+    ...rowToMemory(row),
+    rank: Number(row.rank),
+  }));
+}
+
 export interface VectorSearchOptions {
   projectId?: string;
   limit: number;
