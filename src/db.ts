@@ -225,6 +225,41 @@ export class MemoryStore {
   }
 }
 
+export interface VectorSearchOptions {
+  projectId?: string;
+  limit: number;
+  minSimilarity?: number;
+  activeOnly?: boolean;
+}
+
+export async function vectorSearch(
+  pool: pg.Pool,
+  embedding: number[],
+  options: VectorSearchOptions,
+): Promise<import("./types.js").ScoredMemory[]> {
+  const { rows } = await pool.query(
+    `SELECT *, 1 - (embedding <=> $1::vector) AS similarity
+     FROM memories
+     WHERE embedding IS NOT NULL
+       AND ($2::text IS NULL OR project_id = $2)
+       AND (NOT $3::boolean OR valid_to IS NULL)
+       AND ($4::float IS NULL OR 1 - (embedding <=> $1::vector) >= $4)
+     ORDER BY embedding <=> $1::vector
+     LIMIT $5`,
+    [
+      toVectorLiteral(embedding),
+      options.projectId ?? null,
+      options.activeOnly ?? true,
+      options.minSimilarity ?? null,
+      options.limit,
+    ],
+  );
+  return rows.map((row) => ({
+    ...rowToMemory(row),
+    similarity: Number(row.similarity),
+  }));
+}
+
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   const { loadConfig } = await import("./config.js");
   const config = loadConfig();
